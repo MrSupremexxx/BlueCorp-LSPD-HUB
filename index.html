@@ -1,0 +1,1146 @@
+ import React, { useState, useEffect } from 'react';
+import { initializeApp } from 'firebase/app';
+import { getAuth, signInWithCustomToken, signInAnonymously, onAuthStateChanged } from 'firebase/auth';
+import { getFirestore, doc, setDoc, onSnapshot } from 'firebase/firestore';
+import { 
+  Shield, 
+  Users, 
+  FileText, 
+  Briefcase, 
+  ChevronRight, 
+  AlertCircle, 
+  Radio, 
+  Menu, 
+  X, 
+  ExternalLink,
+  BookOpen,
+  Award,
+  ChevronDown,
+  ArrowLeft,
+  Edit,
+  Save,
+  Trash2,
+  Plus,
+  MessageSquare,
+  ScrollText,
+  Map
+} from 'lucide-react';
+
+// --- Firebase Initialization ---
+const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const appId = (typeof __app_id !== 'undefined' && __app_id) ? __app_id : 'default-app-id';
+
+// --- Default Data Structure ---
+const defaultData = {
+  transmissions: [
+    { id: 1, date: 'Oct 24, 2023', title: 'New Fleet Vehicles Deployed', tag: 'Fleet', desc: 'The 2023 Interceptor Utility vehicles have been rolled out to all active patrol units. Ensure you review the updated handling SOPs.' },
+    { id: 2, date: 'Oct 18, 2023', title: 'Mandatory Weapons Training', tag: 'Training', desc: 'All personnel ranked Officer II and above must complete their Q4 firearms requalification by the end of the month.' },
+    { id: 3, date: 'Oct 10, 2023', title: 'Promotions Announced', tag: 'Admin', desc: 'Congratulations to our newly promoted Corporals and Sergeants. Check the official roster for the updated command structure.' }
+  ],
+  rosterData: {
+    commandStaff: [
+      { id: 1, name: 'Maxine Idos', rank: 'Chief of Police', callsign: '101', badge: '101' },
+      { id: 2, name: 'Jacob Bradberry', rank: 'Deputy Chief', callsign: '102', badge: '102' },
+      { id: 3, name: 'Jaisa Boken', rank: 'Captain (MR)', callsign: '202', badge: '202' },
+      { id: 4, name: 'John Armer', rank: 'Captain (GPSD)', callsign: '204', badge: '204' },
+    ],
+    supervisors: [
+      { id: 5, name: 'Johnathan Lang', rank: 'Lieutenant (GPSD)', callsign: '306', badge: '306' },
+      { id: 6, name: 'Vacant', rank: 'Lieutenant', callsign: 'TBD', badge: '---' },
+      { id: 7, name: 'Vacant', rank: 'Sergeant', callsign: 'TBD', badge: '---' },
+      { id: 8, name: 'Vacant', rank: 'Sergeant', callsign: 'TBD', badge: '---' },
+    ]
+  },
+  mapUrl: ''
+};
+
+const ContactAdminModal = ({ onClose }) => (
+  <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
+    <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-sm shadow-2xl overflow-hidden">
+      <div className="flex items-center justify-between p-4 border-b border-slate-800 bg-slate-800/50">
+        <h3 className="text-lg font-bold text-white flex items-center">
+          <MessageSquare className="w-5 h-5 mr-2 text-blue-500" />
+          Contact Administration
+        </h3>
+        <button onClick={onClose} className="text-slate-400 hover:text-white transition-colors">
+          <X className="w-5 h-5" />
+        </button>
+      </div>
+      <div className="p-6 space-y-4">
+        <p className="text-slate-300 text-sm leading-relaxed">If you require assistance or need to report an issue, please reach out to our administrators on Discord:</p>
+        <div className="space-y-3">
+          <div className="bg-slate-950 border border-slate-800 p-4 rounded-xl flex items-center justify-between shadow-inner">
+            <span className="text-slate-200 font-bold">mrsupremexxx</span>
+            <span className="text-xs font-bold uppercase tracking-wider bg-blue-500/10 text-blue-400 border border-blue-500/20 px-2 py-1 rounded">Admin</span>
+          </div>
+          <div className="bg-slate-950 border border-slate-800 p-4 rounded-xl flex items-center justify-between shadow-inner">
+            <span className="text-slate-200 font-bold">studebakerchamp</span>
+            <span className="text-xs font-bold uppercase tracking-wider bg-blue-500/10 text-blue-400 border border-blue-500/20 px-2 py-1 rounded">Admin</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+);
+
+const ServerRulesModal = ({ onClose }) => (
+  <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
+    <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-4xl max-h-[90vh] shadow-2xl overflow-hidden flex flex-col">
+      <div className="flex items-center justify-between p-6 border-b border-slate-800 bg-slate-800/50 flex-shrink-0">
+        <h3 className="text-2xl font-bold text-white flex items-center">
+          <ScrollText className="w-6 h-6 mr-3 text-blue-500" />
+          Emergency Services Server Rules
+        </h3>
+        <button onClick={onClose} className="text-slate-400 hover:text-white transition-colors p-2 bg-slate-800 rounded-lg hover:bg-slate-700">
+          <X className="w-6 h-6" />
+        </button>
+      </div>
+      
+      <div className="p-6 sm:p-8 overflow-y-auto space-y-8 text-slate-300 text-sm sm:text-base custom-scrollbar">
+        
+        <section className="space-y-3">
+          <h4 className="text-xl font-bold text-white border-b border-slate-800 pb-2 mb-4">Chat Rules</h4>
+          <ul className="list-disc pl-5 space-y-2">
+            <li>No spamming or flooding the chat with messages. Do not type in ALL CAPS.</li>
+            <li>No text walls or a large paragraphs of text. Make a thread on the forum or use Pastebin/Pastie to post a large block of text.</li>
+            <li>No bashing or heated arguments to other people in the chat.</li>
+            <li>No adult (18+), explicit, or controversial messages.</li>
+            <li>No racist or degrading content (racial terms are not allowed).</li>
+            <li>No excessively cursing.</li>
+            <li>No advertising other sites/discord servers (Permission must be requested from Staff).</li>
+            <li>No referral links.</li>
+            <li>No begging or repeatedly asking for help in the chat, please keep question in the help channel or the forums. Repeatingly asking basic questions will lead to administrative action.</li>
+            <li>No offensive names.</li>
+            <li>Inviting unofficial bots is NOT ALLOWED without administrative approval, any bots that are found will be INSTANTLY BANNED without warning.</li>
+            <li>Do not use the @everyone / @here ping without permission. (This includes equivalent roles that pings majority of members on the server).</li>
+            <li>Do not perform or promote the intentional use of glitches, hacks, bugs, and other exploits that will cause an incident within the community and other players.</li>
+            <li>Do not cause a nuisance in the community, repeated complaints from several members will lead to administrative action.</li>
+            <li>Do not argue with staff. Decisions are final.</li>
+            <li>Do not ping or Direct Message admins.</li>
+            <li>No political or religion discussions in text.</li>
+            <li>Avoid posts, memes, or roleplay that could be taken as glorifying real-world violence, extremism, or harm.</li>
+          </ul>
+        </section>
+
+        <section className="space-y-3">
+          <h4 className="text-xl font-bold text-white border-b border-slate-800 pb-2 mb-4">Voice Chat-Specific Rules</h4>
+          <ul className="list-disc pl-5 space-y-2">
+            <li>No voice chat surfing or switching channels repeatedly.</li>
+            <li>No annoying, loud or high pitch noises.</li>
+            <li>Reduce the amount of background noise, if possible. Resort to push to talk in your settings to reduce the issue.</li>
+            <li>You will be removed if sound quality is poor to other members.</li>
+            <li>No political or religion discussions in voice.</li>
+            <li>Avoid posts, memes, or roleplay that could be taken as glorifying real-world violence, extremism, or harm.</li>
+          </ul>
+        </section>
+
+        <section className="space-y-3">
+          <h4 className="text-xl font-bold text-white border-b border-slate-800 pb-2 mb-4">Bot Specific Rules</h4>
+          <ul className="list-disc pl-5 space-y-2">
+            <li>Do not spam commands.</li>
+            <li>Do not use the bot to play loud music.</li>
+            <li>Do not play music over 30 minutes long.</li>
+            <li>Do not use macros, hacks, etc with the bot.</li>
+            <li>Do not add any commands.</li>
+          </ul>
+        </section>
+
+        <section className="space-y-4">
+          <h4 className="text-xl font-bold text-white border-b border-slate-800 pb-2 mb-4">Community Rules</h4>
+          <div className="space-y-4">
+            <p><strong>1-6: General Conduct</strong><br/>You must have a working mic. You must be able to understand and speak English, we are a NA based server. You must respect one another in and out of RP. Derogatory remarks regarding race, gender, religion, disabilities or sexual preference will not be tolerated. Always use the chain of command when contacting staff. Do not use this community to advertise (except stream announcements).</p>
+            <p><strong>7: Appropriate Names</strong><br/>Steam or discord names that are deemed offensive will receive one warning/kick. If continued, removal will be considered.</p>
+            <p><strong>8: Reporting Rule Breaks</strong><br/>Contact an admin on discord with your in-game name, what happened, and video proof if possible.</p>
+            <p><strong>9: NO RDM/VDM</strong><br/>Random death match and Vehicle death match are strictly prohibited. Deadly action needs to be roleplayed.</p>
+            <p><strong>10: DO NOT FAIL RP</strong><br/>Think before you act. Realistic actions and responses are to be expected during roleplay situations.</p>
+            <p><strong>11: Military Bases/Aircraft Carriers</strong><br/>Entering these areas falls under FailRP until a Military force is established.</p>
+            <p><strong>12-13: Avoiding Punishment & Prison</strong><br/>Combat storing/deleting to avoid punishment is not allowed. Use of a phone or gun in prison or when cuffed is FailRP.</p>
+            <p><strong>14: Emergency Vehicles</strong><br/>Stealing Police/EMS/Military vehicles is ONLY allowed under certain strict active RP situations.</p>
+            <p><strong>15: Breaking Character</strong><br/>Stay in character unless spoken to by an admin/moderator about an OOC situation.</p>
+            <p><strong>16: PVP Crimes</strong><br/>If cops are offline, PVP crimes (robberies, kidnappings, murders, stealing vehicles) are not allowed.</p>
+            <p><strong>17: Forbidden RP Scenarios</strong><br/>Role playing sexual assault is an immediate ban. Suicide RP and Terrorism RP are touchy subjects and require minimal exceptions/admin permission.</p>
+            <p><strong>18-20: Scenarios & Actions</strong><br/>No rampages before server restarts. You cannot kidnap/rob the same player more than once within 24 hours. You must RP taking your large weapons out.</p>
+            <p><strong>21: No Cop Baiting</strong><br/>Do not purposefully try to get police attention by committing violations solely for a chase.</p>
+            <p><strong>22-24: RP Disputes & Laws</strong><br/>Do not police the police. Use proper channels. Crime in green zones is not permissible. Traffic signals must be treated as stop signs.</p>
+            <p><strong>Admin & Real World Discussions</strong><br/>Do not ask to be an admin. No real world political or religion discussions in game.</p>
+            <p><strong>Age Requirement</strong><br/>Must be 18+ to be on the Discord and the Fivem server. (Updated 05/13/2025 & 09/12/2025)</p>
+          </div>
+        </section>
+
+        <div className="bg-blue-600/10 border border-blue-500/30 p-4 rounded-xl text-center">
+          <p className="text-blue-400 font-bold">Once you agree to the rules, please create a ticket in the 📨-tickets channel to schedule your interview. An interview is required to be whitelisted on the server.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+);
+
+const JurisdictionMapModal = ({ onClose, mapUrl, saveMapUrl }) => {
+  const [isEditing, setIsEditing] = useState(!mapUrl);
+  const [inputUrl, setInputUrl] = useState(mapUrl);
+
+  const handleSave = () => {
+    saveMapUrl(inputUrl);
+    setIsEditing(false);
+  };
+
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 bg-slate-950/90 backdrop-blur-sm animate-in fade-in duration-200">
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-5xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+        <div className="flex items-center justify-between p-4 sm:p-6 border-b border-slate-800 bg-slate-800/50 flex-shrink-0">
+          <h3 className="text-xl sm:text-2xl font-bold text-white flex items-center">
+            <Map className="w-5 h-5 sm:w-6 sm:h-6 mr-3 text-blue-500" />
+            Jurisdiction Map
+          </h3>
+          <div className="flex items-center space-x-2">
+            <button 
+              onClick={() => setIsEditing(!isEditing)} 
+              className="text-sm px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg transition-colors flex items-center"
+            >
+              <Edit className="w-4 h-4 mr-2" /> Edit Map Link
+            </button>
+            <button onClick={onClose} className="text-slate-400 hover:text-white transition-colors p-2 bg-slate-800 rounded-lg hover:bg-slate-700">
+              <X className="w-5 h-5 sm:w-6 sm:h-6" />
+            </button>
+          </div>
+        </div>
+        
+        {isEditing && (
+          <div className="p-4 bg-slate-800/50 border-b border-slate-800 flex flex-col sm:flex-row gap-3 items-center">
+            <input 
+              type="text"
+              value={inputUrl}
+              onChange={(e) => setInputUrl(e.target.value)}
+              placeholder="Paste a direct image link here (e.g., from Discord or Imgur)"
+              className="flex-1 w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+            />
+            <button 
+              onClick={handleSave}
+              className="w-full sm:w-auto px-6 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm font-bold transition-colors flex items-center justify-center"
+            >
+              <Save className="w-4 h-4 mr-2" /> Save Link
+            </button>
+          </div>
+        )}
+
+        <div className="p-4 sm:p-6 overflow-y-auto flex justify-center items-center bg-slate-950 flex-grow">
+          {mapUrl ? (
+            <img 
+              src={mapUrl} 
+              alt="LSPD and LCSO Jurisdiction Map" 
+              className="max-w-full h-auto rounded-xl border border-slate-800 shadow-lg object-contain"
+              onError={(e) => {
+                e.target.onerror = null; 
+                e.target.src = 'https://via.placeholder.com/800x600/1e293b/94a3b8?text=Invalid+or+Broken+Image+URL';
+              }}
+            />
+          ) : (
+            <div className="text-center space-y-4 py-12">
+              <Map className="w-16 h-16 text-slate-700 mx-auto" />
+              <p className="text-slate-400 max-w-sm mx-auto">
+                Because this is a live web preview, local files uploaded in the chat can't be displayed directly. 
+              </p>
+              <p className="text-slate-400 max-w-sm mx-auto">
+                Please upload your map to Discord, right-click it, select <strong>"Copy Image Address"</strong>, and paste the link above!
+              </p>
+              <button onClick={() => setIsEditing(true)} className="text-blue-400 hover:text-blue-300 font-bold underline text-sm">
+                Add Map URL Now
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const Header = ({ activeTab, setActiveTab, isMobileMenuOpen, setIsMobileMenuOpen }) => {
+  const navItems = [
+    { id: 'home', label: 'Headquarters', icon: Shield },
+    { id: 'roster', label: 'Department Roster', icon: Users },
+    { id: 'resources', label: 'SOPs & Resources', icon: BookOpen },
+    { id: 'recruitment', label: 'Recruitment', icon: Briefcase },
+  ];
+
+  return (
+    <nav className="sticky top-0 z-50 w-full bg-slate-950/80 backdrop-blur-md border-b border-slate-800">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex justify-between h-20">
+          {/* Logo & Brand */}
+          <div className="flex items-center space-x-3">
+            <div className="bg-blue-600 p-2 rounded-lg shadow-[0_0_15px_rgba(37,99,235,0.5)]">
+              <Shield className="h-8 w-8 text-white" />
+            </div>
+            <div>
+              <h1 className="text-xl font-bold text-white tracking-wider">BLUECORP</h1>
+              <p className="text-xs font-semibold text-blue-400 tracking-widest uppercase">Los Santos Police Dept</p>
+            </div>
+          </div>
+
+          {/* Desktop Nav */}
+          <div className="hidden md:flex items-center space-x-1">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setActiveTab(item.id)}
+                  className={`flex items-center space-x-2 px-4 py-2 rounded-md transition-all duration-200 ${
+                    isActive 
+                      ? 'bg-blue-600/10 text-blue-400 border border-blue-600/20' 
+                      : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                  <span className="font-medium">{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Mobile Menu Button */}
+          <div className="flex items-center md:hidden">
+            <button
+              onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+              className="text-slate-400 hover:text-white p-2"
+            >
+              {isMobileMenuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Mobile Nav */}
+      {isMobileMenuOpen && (
+        <div className="md:hidden bg-slate-900 border-b border-slate-800">
+          <div className="px-2 pt-2 pb-3 space-y-1">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => {
+                    setActiveTab(item.id);
+                    setIsMobileMenuOpen(false);
+                  }}
+                  className={`w-full flex items-center space-x-3 px-3 py-3 rounded-md ${
+                    activeTab === item.id ? 'bg-blue-600/20 text-blue-400' : 'text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  <Icon className="h-5 w-5" />
+                  <span className="font-medium">{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </nav>
+  );
+};
+
+const HomeView = ({ setActiveTab, transmissions, saveTransmissions, setShowMapModal }) => {
+  const [isEditing, setIsEditing] = useState(false);
+  
+  // Isolate local state while editing to prevent race conditions
+  const [localTransmissions, setLocalTransmissions] = useState(transmissions);
+
+  useEffect(() => {
+    if (!isEditing) {
+      setLocalTransmissions(transmissions);
+    }
+  }, [transmissions, isEditing]);
+
+  const handleUpdate = (id, field, value) => {
+    setLocalTransmissions(prev => prev.map(t => t.id === id ? { ...t, [field]: value } : t));
+  };
+
+  const handleRemove = (id) => {
+    setLocalTransmissions(prev => prev.filter(t => t.id !== id));
+  };
+
+  const handleAdd = () => {
+    setLocalTransmissions(prev => [
+      { id: Date.now(), date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }), title: 'New Transmission', tag: 'Notice', desc: 'Enter details here...' },
+      ...prev
+    ]);
+  };
+
+  const toggleEdit = () => {
+    if (isEditing) {
+      // Push changes to cloud when Save is clicked
+      saveTransmissions(localTransmissions);
+      setIsEditing(false);
+    } else {
+      setIsEditing(true);
+    }
+  };
+
+  const quickLinks = [
+    { label: 'Penal Code', action: () => setActiveTab('resources') },
+    { label: 'Jurisdiction Map', action: () => setShowMapModal(true) }
+  ];
+
+  return (
+    <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
+      {/* Hero Section */}
+      <div className="relative rounded-2xl overflow-hidden bg-slate-900 border border-slate-800">
+        <div className="absolute inset-0 bg-gradient-to-br from-blue-900/20 via-slate-900 to-slate-950 z-0" />
+        <div className="absolute top-0 right-0 p-32 opacity-5 pointer-events-none">
+          <Shield className="w-96 h-96 text-blue-500" />
+        </div>
+        <div className="relative z-10 p-8 sm:p-12 lg:p-16">
+          <div className="inline-flex items-center space-x-2 bg-blue-500/10 text-blue-400 px-3 py-1 rounded-full text-sm font-semibold mb-6 border border-blue-500/20">
+            <span className="relative flex h-2 w-2">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
+            </span>
+            <span>Status: 10-8 (In Service)</span>
+          </div>
+          <h2 className="text-4xl sm:text-5xl font-extrabold text-white mb-4 tracking-tight">
+            To Protect and <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-blue-600">Serve.</span>
+          </h2>
+          <p className="text-lg text-slate-400 max-w-2xl mb-8 leading-relaxed">
+            Welcome to the official hub of the BlueCorp Los Santos Police Department. Integrity, courage, and excellence in the line of duty. Explore our resources, view the roster, or start your career in law enforcement today.
+          </p>
+          <div className="flex flex-wrap gap-4">
+            <button 
+              onClick={() => setActiveTab('recruitment')}
+              className="bg-blue-600 hover:bg-blue-500 text-white px-6 py-3 rounded-lg font-bold transition-all flex items-center group"
+            >
+              Apply Now
+              <ChevronRight className="ml-2 h-5 w-5 group-hover:translate-x-1 transition-transform" />
+            </button>
+            <a 
+              href="https://discord.gg/tD69uSdMRN"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="bg-slate-800 hover:bg-slate-700 text-white px-6 py-3 rounded-lg font-bold transition-all border border-slate-700 hover:border-slate-600 flex items-center"
+            >
+              Join Discord
+              <ExternalLink className="ml-2 h-5 w-5 text-slate-400" />
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        {/* Announcements */}
+        <div className="lg:col-span-2 space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+            <h3 className="text-xl font-bold text-white flex items-center">
+              <AlertCircle className="mr-2 h-5 w-5 text-amber-500" />
+              Department Transmissions
+            </h3>
+            <button 
+              onClick={toggleEdit}
+              className={`px-3 py-1.5 rounded-lg text-sm font-bold flex items-center transition-all ${
+                isEditing 
+                  ? 'bg-green-600 hover:bg-green-500 text-white shadow-[0_0_10px_rgba(22,163,74,0.4)]' 
+                  : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700'
+              }`}
+            >
+              {isEditing ? <><Save className="w-4 h-4 mr-2" /> Save</> : <><Edit className="w-4 h-4 mr-2" /> Edit</>}
+            </button>
+          </div>
+          
+          <div className="space-y-4">
+            {isEditing && (
+              <button 
+                onClick={handleAdd}
+                className="w-full py-3 border-2 border-dashed border-slate-700 hover:border-blue-500 text-slate-400 hover:text-blue-400 rounded-xl flex items-center justify-center transition-colors font-bold"
+              >
+                <Plus className="w-5 h-5 mr-2" /> Add Transmission
+              </button>
+            )}
+            
+            {localTransmissions.map((transmission) => (
+              <div key={transmission.id} className="bg-slate-900 border border-slate-800 rounded-xl p-5 hover:border-slate-700 transition-colors relative">
+                {isEditing ? (
+                  <div className="space-y-3">
+                    <div className="flex flex-col sm:flex-row gap-3">
+                      <input 
+                        value={transmission.tag} onChange={(e) => handleUpdate(transmission.id, 'tag', e.target.value)}
+                        className="w-full sm:w-1/4 bg-slate-950 border border-slate-800 rounded px-2 py-1.5 text-xs text-blue-400 font-bold focus:outline-none focus:border-blue-500/50 uppercase tracking-wider" 
+                        placeholder="Tag (e.g., Fleet)"
+                      />
+                      <input 
+                        value={transmission.date} onChange={(e) => handleUpdate(transmission.id, 'date', e.target.value)}
+                        className="w-full sm:w-1/4 bg-slate-950 border border-slate-800 rounded px-2 py-1.5 text-sm text-slate-400 focus:outline-none focus:border-slate-600" 
+                        placeholder="Date"
+                      />
+                    </div>
+                    <div className="flex gap-3">
+                      <input 
+                        value={transmission.title} onChange={(e) => handleUpdate(transmission.id, 'title', e.target.value)}
+                        className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1.5 text-lg text-white font-bold focus:outline-none focus:border-slate-600" 
+                        placeholder="Title"
+                      />
+                      <button onClick={() => handleRemove(transmission.id)} className="px-3 bg-red-500/10 text-red-500 hover:bg-red-500/20 rounded transition-colors flex-shrink-0">
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <textarea 
+                      value={transmission.desc} onChange={(e) => handleUpdate(transmission.id, 'desc', e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1.5 text-sm text-slate-400 focus:outline-none focus:border-slate-600 min-h-[80px]" 
+                      placeholder="Description"
+                    />
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-xs font-bold uppercase tracking-wider text-blue-400 bg-blue-400/10 px-2 py-1 rounded">{transmission.tag}</span>
+                      <span className="text-sm text-slate-500">{transmission.date}</span>
+                    </div>
+                    <h4 className="text-lg font-bold text-white mb-2">{transmission.title}</h4>
+                    <p className="text-slate-400 text-sm whitespace-pre-wrap">{transmission.desc}</p>
+                  </>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Quick Links / Stats */}
+        <div className="space-y-6">
+          <div className="bg-slate-900 border border-slate-800 rounded-xl p-6">
+            <h3 className="text-lg font-bold text-white mb-4 border-b border-slate-800 pb-2">Quick Portal</h3>
+            <div className="space-y-3">
+              {quickLinks.map((link, i) => (
+                <button 
+                  key={i} 
+                  onClick={link.action}
+                  className="w-full flex items-center justify-between p-3 rounded-lg bg-slate-800/50 hover:bg-slate-800 text-slate-300 hover:text-white transition-colors border border-transparent hover:border-slate-700"
+                >
+                  <span className="font-medium text-sm">{link.label}</span>
+                  <ChevronRight className="h-4 w-4 text-slate-500" />
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const RosterView = ({ rosterData, saveRosterData }) => {
+  const [isEditing, setIsEditing] = useState(false);
+  
+  // Isolate local state while editing
+  const [localRoster, setLocalRoster] = useState(rosterData);
+
+  useEffect(() => {
+    if (!isEditing) {
+      setLocalRoster(rosterData);
+    }
+  }, [rosterData, isEditing]);
+
+  const handleUpdate = (section, id, field, value) => {
+    setLocalRoster(prev => ({
+      ...prev,
+      [section]: prev[section].map(officer => 
+        officer.id === id ? { ...officer, [field]: value } : officer
+      )
+    }));
+  };
+
+  const handleRemove = (section, id) => {
+    setLocalRoster(prev => ({
+      ...prev,
+      [section]: prev[section].filter(officer => officer.id !== id)
+    }));
+  };
+
+  const handleAdd = (section) => {
+    setLocalRoster(prev => ({
+      ...prev,
+      [section]: [
+        ...prev[section], 
+        { id: Date.now(), name: 'New Officer', rank: 'Rank', callsign: 'TBD', badge: '---' }
+      ]
+    }));
+  };
+
+  const toggleEdit = () => {
+    if (isEditing) {
+      // Push changes to cloud when Save is clicked
+      saveRosterData(localRoster);
+      setIsEditing(false);
+    } else {
+      setIsEditing(true);
+    }
+  };
+
+  return (
+    <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end border-b border-slate-800 pb-5 gap-4">
+        <div>
+          <h2 className="text-3xl font-bold text-white mb-2 flex items-center">
+            <Users className="mr-3 h-8 w-8 text-blue-500" />
+            Department Roster
+          </h2>
+          <p className="text-slate-400">Official registry of BlueCorp LSPD sworn personnel and chain of command.</p>
+        </div>
+        <button 
+          onClick={toggleEdit}
+          className={`px-4 py-2 rounded-lg font-bold flex items-center transition-all ${
+            isEditing 
+              ? 'bg-green-600 hover:bg-green-500 text-white shadow-[0_0_15px_rgba(22,163,74,0.4)]' 
+              : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700'
+          }`}
+        >
+          {isEditing ? (
+            <><Save className="w-4 h-4 mr-2" /> Save Changes</>
+          ) : (
+            <><Edit className="w-4 h-4 mr-2" /> Edit Roster</>
+          )}
+        </button>
+      </div>
+
+      {/* High Command */}
+      <section>
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-xl font-bold text-amber-500 flex items-center uppercase tracking-widest text-sm">
+            <Award className="mr-2 h-5 w-5" />
+            High Command
+          </h3>
+          {isEditing && (
+            <button onClick={() => handleAdd('commandStaff')} className="text-xs flex items-center bg-amber-500/10 text-amber-500 hover:bg-amber-500/20 px-2 py-1 rounded transition-colors">
+              <Plus className="w-3 h-3 mr-1" /> Add Slot
+            </button>
+          )}
+        </div>
+        
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          {localRoster.commandStaff.map((officer) => (
+            <div key={officer.id} className="bg-slate-900 border border-amber-500/20 rounded-xl p-5 relative overflow-hidden group transition-all">
+              <div className="absolute top-0 right-0 w-16 h-16 bg-gradient-to-bl from-amber-500/10 to-transparent rounded-bl-3xl pointer-events-none" />
+              
+              {isEditing ? (
+                <div className="space-y-3 relative z-10">
+                  <div className="flex justify-between items-center gap-2">
+                    <input 
+                      value={officer.callsign} onChange={(e) => handleUpdate('commandStaff', officer.id, 'callsign', e.target.value)}
+                      className="w-1/2 bg-slate-950 border border-slate-800 rounded px-2 py-1 text-xs text-amber-500 font-bold focus:outline-none focus:border-amber-500/50" 
+                      placeholder="Callsign"
+                    />
+                    <input 
+                      value={officer.badge} onChange={(e) => handleUpdate('commandStaff', officer.id, 'badge', e.target.value)}
+                      className="w-1/2 bg-slate-950 border border-slate-800 rounded px-2 py-1 text-xs text-slate-400 font-mono focus:outline-none focus:border-slate-600" 
+                      placeholder="Badge"
+                    />
+                  </div>
+                  <input 
+                    value={officer.name} onChange={(e) => handleUpdate('commandStaff', officer.id, 'name', e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-sm text-white font-bold focus:outline-none focus:border-slate-600" 
+                    placeholder="Name"
+                  />
+                  <div className="flex items-center justify-between gap-2">
+                    <input 
+                      value={officer.rank} onChange={(e) => handleUpdate('commandStaff', officer.id, 'rank', e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-xs text-amber-400 focus:outline-none focus:border-slate-600" 
+                      placeholder="Rank"
+                    />
+                    <button onClick={() => handleRemove('commandStaff', officer.id)} className="p-1.5 bg-red-500/10 text-red-500 hover:bg-red-500/20 rounded transition-colors">
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="flex justify-between items-start mb-4">
+                    <span className="text-xs font-bold px-2 py-1 bg-amber-500/10 text-amber-500 rounded">{officer.callsign}</span>
+                    <span className="text-slate-500 text-sm font-mono">#{officer.badge}</span>
+                  </div>
+                  <h4 className="text-lg font-bold text-white">{officer.name}</h4>
+                  <p className="text-amber-400/80 text-sm font-medium">{officer.rank}</p>
+                </>
+              )}
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Supervisors */}
+      <section>
+        <div className="flex items-center justify-between mb-4 mt-8">
+          <h3 className="text-xl font-bold text-blue-400 flex items-center uppercase tracking-widest text-sm">
+            <Shield className="mr-2 h-5 w-5" />
+            Supervisory Staff
+          </h3>
+          {isEditing && (
+            <button onClick={() => handleAdd('supervisors')} className="text-xs flex items-center bg-blue-500/10 text-blue-400 hover:bg-blue-500/20 px-2 py-1 rounded transition-colors">
+              <Plus className="w-3 h-3 mr-1" /> Add Slot
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          {localRoster.supervisors.map((officer) => (
+            <div key={officer.id} className={`bg-slate-900 border ${officer.name === 'Vacant' && !isEditing ? 'border-slate-800/50 opacity-50' : 'border-slate-800 hover:border-slate-700'} rounded-xl p-5 transition-all`}>
+              {isEditing ? (
+                <div className="space-y-3 relative z-10">
+                  <div className="flex justify-between items-center gap-2">
+                    <input 
+                      value={officer.callsign} onChange={(e) => handleUpdate('supervisors', officer.id, 'callsign', e.target.value)}
+                      className="w-1/2 bg-slate-950 border border-slate-800 rounded px-2 py-1 text-xs text-blue-400 font-bold focus:outline-none focus:border-blue-500/50" 
+                      placeholder="Callsign"
+                    />
+                    <input 
+                      value={officer.badge} onChange={(e) => handleUpdate('supervisors', officer.id, 'badge', e.target.value)}
+                      className="w-1/2 bg-slate-950 border border-slate-800 rounded px-2 py-1 text-xs text-slate-400 font-mono focus:outline-none focus:border-slate-600" 
+                      placeholder="Badge"
+                    />
+                  </div>
+                  <input 
+                    value={officer.name} onChange={(e) => handleUpdate('supervisors', officer.id, 'name', e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-sm text-white font-bold focus:outline-none focus:border-slate-600" 
+                    placeholder="Name (e.g. Vacant)"
+                  />
+                  <div className="flex items-center justify-between gap-2">
+                    <input 
+                      value={officer.rank} onChange={(e) => handleUpdate('supervisors', officer.id, 'rank', e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-xs text-blue-400/80 focus:outline-none focus:border-slate-600" 
+                      placeholder="Rank"
+                    />
+                    <button onClick={() => handleRemove('supervisors', officer.id)} className="p-1.5 bg-red-500/10 text-red-500 hover:bg-red-500/20 rounded transition-colors">
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="flex justify-between items-start mb-4">
+                    <span className="text-xs font-bold px-2 py-1 bg-blue-500/10 text-blue-400 rounded">{officer.callsign}</span>
+                    <span className="text-slate-500 text-sm font-mono">#{officer.badge}</span>
+                  </div>
+                  <h4 className="text-lg font-bold text-white">{officer.name}</h4>
+                  <p className="text-blue-400/80 text-sm font-medium">{officer.rank}</p>
+                </>
+              )}
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+};
+
+const ResourcesView = () => {
+  const [selectedDoc, setSelectedDoc] = useState(null);
+
+  const policies = [
+    { 
+      id: 'general', 
+      title: 'LSPD General Policy', 
+      category: 'Department', 
+      icon: BookOpen, 
+      updated: 'Current',
+      sections: [
+        { title: 'Code of Ethics', content: 'All Officers are expected to:\n• Be able to meet the responsibilities of their job duties, to be responsible for their actions and accountable to the citizens they serve.\n• Be aware of the laws and rules that will aid them in performing their duties.\n• Be open for individual and peer improvement.\n• Be able to detect problems and be capable of making decisions.\n\nEach police officer will strive to:\n• Provide the best in service, safety, and security to all citizens of San Andreas.\n• Provide public service with professionalism, empathy, and integrity.\n• Treat all citizens and peers in a fair and equal manner without prejudice or bias.' },
+        { title: 'Department Structure & Chain of Command', content: 'Chief of Police -> Deputy Chief -> Captain -> Lieutenant -> Sergeant -> Corporal -> Officer -> Recruit\n\nThe Chain of Command is a group of individuals in the department to help you with any problems and answer your questions. Jumping straight to the head of CoC for non-emergency reasons will result in disciplinary action.' },
+        { title: 'Department Duties', content: 'Patrol: Heart of the community. Community interaction, traffic stops, responding to calls, assisting detectives.\n\nDetective: Investigating incidents of any kind. Crime Scene Investigation, Homicide, Vice, Traffic, Arson, Robbery. Highest ranking Detective on a crime scene is in charge of that scene.\n\nHighway: Speed and traffic enforcers. Speed enforcement, assisting disabled vehicles, interceptor units.\n\nCommand: Leaders who run the Department and make major decisions (Lieutenant up to Chief).' },
+        { title: 'SWAT & Use of Force', content: 'SWAT training shall be administered to all Officers. Dispatch of SWAT units shall only be approved by a Lieutenant rank or higher for Raids and Warrant situations deemed to be a severe risk to public safety.\n\nUse of Force:\n• All officers shall use their training to de-escalate situations as best they can.\n• Officers may use non-lethal equipment (tasers/pepper spray) to gain compliance.\n• Officers shall only use deadly force in self defence, or against severe threats to public safety.\n• Officers shall not use objective excessive force against handcuffed suspects.' },
+        { title: 'Warrants and Bolos', content: 'Bolo: Applied when a pending investigation may point to a possible suspect wanted for questioning. Applied by a Sergeant or higher. All active personnel must be notified.\n\nWarrant: Applied when a pending investigation has concrete evidence pointing to an individual needing arrest. Must be approved by a Lieutenant or above, who must contact a Judge for approval.' },
+      ]
+    },
+    { 
+      id: 'patrol', 
+      title: 'LSPD Patrol Policy', 
+      category: 'Patrol Division', 
+      icon: Shield, 
+      updated: 'Current',
+      author: 'Captain Jaisa Boken',
+      sections: [
+        { title: 'Purpose & Guidelines', content: 'Responsible for ensuring the safety, security, community caretaking, and enforcement of the laws of the City of Los Santos.\n• Patrol Officers shall be professional, courteous, and respectful.\n• Maintain high visibility to deter reckless driving, gang-related crimes, and drug sales.\n• Respond to emergencies, collisions, and assist other emergency services.' },
+        { title: 'Vehicle Pursuit Policy', content: '• Prioritize public safety and disengage from pursuits if they pose excessive risk.\n• Initiated only for felony offenses or direct threat to public safety.\n• PIT maneuvers, spike strips, and roadblocks require approval from a Sergeant or higher.' },
+        { title: 'Traffic & Enforcement', content: '• Utilize LIDAR systems to detect speeding.\n• Conduct sobriety tests and enforce DUI laws.\n• Conduct limited investigations of crimes and request Detective Division as applicable.\n• Write up reports of crimes per the LSPD PCAD & Reports SOP.' },
+        { title: 'Community Caretaking', content: 'Serve as public servants performing wellness checks, protecting victims, acting as mediators, and engaging in community policing. Educate the public on laws, ordinances, and safe driving.' },
+        { title: 'K9 & Beach Patrol', content: 'K9 Units:\n• Limited to the rank of Corporal or higher.\n• Responsible for actions, training, and wellbeing of the canines.\n\nBeach Patrol:\n• Responsible for patrolling the beach areas.\n• Maintain bicycles and coordinate with other divisions.' },
+        { title: 'Equipment', content: 'Standard Issue:\n• Patrol: Taser, Pepper Spray, Handcuffs, Radio, Badge, Service Pistol, Flashlight, Body Armor.\n• K9: Same + Canine Items.\n• Beach Patrol: Taser, Pepper Spray, Radio, Badge, Body Armor, Nightstick.' }
+      ]
+    },
+    { 
+      id: 'highway', 
+      title: 'LSPD Highway Policy', 
+      category: 'Highway Division', 
+      icon: AlertCircle, 
+      updated: 'Current',
+      author: 'Deputy Chief Jacob Bradberry',
+      sections: [
+        { title: 'Purpose & Guidelines', content: 'Responsible for ensuring the safety and security of highways and state roads. Specializes in traffic enforcement, high-speed pursuits, and assisting motorists.\n• Focus duties on highways, interstates, and major roadways.\n• Conduct traffic stops on state roads and highways.' },
+        { title: 'Pursuit & Traffic Enforcement', content: '• Prioritize public safety and disengage if excessive risk.\n• Pursuits initiated for felony offenses or direct threat.\n• PIT maneuvers, spike strips, and roadblocks require Sergeant+ approval.\n• Utilize radar and LIDAR systems.\n• Conduct sobriety checkpoints.' },
+        { title: 'Vehicle Assignments', content: '• Officer: Torrence (Sports car with Lt+ permission)\n• Corporal: Buffalo (Sports car with Lt+ permission, Motorcycle once cleared)\n• Sergeant: Buffalo (Sports car with Lt+ permission, Motorcycle once cleared)\n• Lieutenant: Chevrolet Tahoe (Highway), Ford Mustang' }
+      ]
+    },
+    { 
+      id: 'detective', 
+      title: 'LSPD Detective Policy', 
+      category: 'Detective Division', 
+      icon: FileText, 
+      updated: 'Current',
+      sections: [
+        { title: 'Overview', content: 'In the field of law enforcement, police detectives commonly adhere to several key policies: Use of Force, Evidence Handling, Confidentiality, Code of Conduct, and Anti-Discrimination. Essential for maintaining order, accountability, and trust.' },
+        { title: 'Core Policies', content: '• Use of Force: Delineates appropriate levels of force. Aimed at minimizing unnecessary harm and ensuring force is a last resort.\n• Evidence Handling: Dictates proper procedures for collecting, preserving, and documenting evidence to prevent contamination or tampering.\n• Confidentiality: Safeguarding sensitive information related to ongoing investigations. Prevents leaks that could jeopardize cases.\n• Code of Conduct: Standards for professional behavior and ethical decision-making.\n• Anti-Discrimination: Ensures fair treatment and equal opportunity within the workplace.' },
+        { title: 'Detective Message', content: 'As a detective, you are responsible for your actions and conduct at all times. Maintain a good trustful working relationship with civilians, officers, press, and politicians.\n\nCrime scene investigation will put you in Homicide, Vice, Traffic, Arson, Robbery. You must be able to invoke taking over a scene and directing others. Keep a clear head and bring investigations to a swift and factual conclusion.' }
+      ]
+    },
+    { 
+      id: 'vehicle', 
+      title: 'LSPD Vehicle Assignment Policy', 
+      category: 'General', 
+      icon: Radio, 
+      updated: 'Current',
+      sections: [
+        { title: 'Patrol & Grapeseed Divisions', content: '• Officers: Stainer\n• Corporal: Stainer, Scout (Must use if K9)\n• Sergeant: Scout\n• Lieutenant: Alamo' },
+        { title: 'Highway Division', content: '• Officers: Torrence, Sports Car (with Lt+ permission)\n• Corporal: Buffalo, Sports Car (with Lt+ permission)\n• Sergeant: Buffalo, Sports Car (with Lt+ permission)\n• Lieutenant: Alamo, Sports Car' },
+        { title: 'Detective & Command', content: '• Corporal (Detective): Stainer Unmarked\n• Sergeant (Detective): Stainer Unmarked\n• Lieutenant (Detective): Scout Unmarked\n• Captain: Alamo\n• Deputy Chief: Alamo, Alamo Unmarked\n• Chief Of Police: Alamo, Alamo Unmarked' },
+        { title: 'Miscellaneous Vehicles', content: '• Prisoner Transport: Transport 2 or more suspects to Jail/Prison.\n• Armored Prisoner Transport: For suspects marked as DANGEROUS.\n• SWAT Vans: Only for Raids and Warrants with LCSO.\n• Riot Truck: For Riot situations and pitting large trucks.\n• Training Bus: Transporting Trainees to Zancudo.' }
+      ]
+    },
+    { 
+      id: 'uniform', 
+      title: 'LSPD Uniform Policy', 
+      category: 'General', 
+      icon: Users, 
+      updated: 'Current',
+      sections: [
+        { title: 'General & Decal Ranks', content: 'All LSPD officers are to lead by example. Uniforms must be clean and free of tears. \n\nRank Decals:\n• Officer: None\n• Corporal: Silver 2 bar Sleeve Stripes\n• Sergeant: Silver 3 bar Sleeve Stripes\n• Lieutenant: Single Line Pins on Collar\n• Captain: Double Line Pins on Collar\n• Deputy Chief: Four Star Pins on Collar\n• Chief of Police: Five Star in Circle Pins on Collar' },
+        { title: 'Special Rules', content: '• Detectives: Allowed to wear casual clothes while in the office or at a crime scene. Must wear standard duty uniform during Raids and SWAT situations.\n• Office Personnel: Allowed to wear professional office clothes with a badge when in the office all day. Must wear duty uniform on patrol.\n• Recruits: Will wear a bodycam (Mask 90) to signify training status. Work ERS calls ONLY unless permitted by supervisor.' },
+        { title: 'Standard Duty Uniform Structure', content: 'Mens On-Duty:\nArms: 1 | Undershirt: 270-312 | Tops: 562 or 565 | Vests: 68 | Pants: 204 (Tex 1) | Shoes: 2\n\nWomens On-Duty:\nArms: 5 | Undershirt: 270-312 | Tops: 603 or 606 | Vests: 71 | Pants: 217 (Tex 1) | Shoes: 10' }
+      ]
+    },
+    {
+      id: 'tencodes',
+      title: 'Ten Codes & Signals',
+      category: 'Communications',
+      icon: Radio,
+      updated: 'Current',
+      sections: [
+        { 
+          title: 'Signals', 
+          content: '• Signal 100 - Hold all but emergency traffic\n• Signal 11 - Running radar' 
+        },
+        { 
+          title: 'Status Codes', 
+          content: '• Code 1 - Route to call, no lights or sirens\n• Code 2 - Route to call, lights on, sirens to clear intersections\n• Code 3 - Route to call, lights and sirens on\n• Code 4 - Call under control\n• Code 5 - Felony traffic stop\n• Code-Purple - Failed RP/Not engage' 
+        },
+        { 
+          title: '10 Codes (10-1 to 10-35)', 
+          content: '• 10-1 - Frequency Change\n• 10-2 - Radio Check\n• 10-3 - Stop Transmitting\n• 10-4 - Affirmative\n• 10-5 - Meal Break\n• 10-6 - Busy\n• 10-7 - Out of Service\n• 10-8 - In Service\n• 10-9 - Repeat\n• 10-10 - Fight in Progress\n• 10-11 - Traffic Stop\n• 10-12 - Active Ride Along\n• 10-13 - Shots Fired\n• 10-15 - Suspect in Custody, returning to station\n• 10-16 - Stolen Vehicle\n• 10-17 - Suspicious Vehicle\n• 10-19 - Return to Station\n• 10-20 - Location\n• 10-22 - Disregard\n• 10-23 - On Scene\n• 10-25 - Domestic Dispute\n• 10-26 - ETA\n• 10-27 - Drivers License Check\n• 10-28 - Vehicle Plate Check\n• 10-29 - Warrant Check\n• 10-30 - Wanted Person\n• 10-31 - Not Wanted, No Warrants\n• 10-32 - Request Backup\n• 10-35 - Wrapping up Scene' 
+        },
+        { 
+          title: '10 Codes (10-41 to 10-99)', 
+          content: '• 10-41 - Starting Shift\n• 10-42 - Ending Shift\n• 10-43 - Information\n• 10-49 - Homicide\n• 10-50 - Vehicle Accident\n• 10-53 - Request Fire Department\n• 10-55 - Intoxicated Driver\n• 10-56 - Intoxicated Pedestrian\n• 10-60 - Person Armed with Gun\n• 10-61 - Person Armed with Knife\n• 10-62 - Kidnapping\n• 10-64 - Sexual Assault\n• 10-65 - Escorting Prisoner\n• 10-66 - Reckless Driver\n• 10-67 - Fire\n• 10-68 - Armed Robbery\n• 10-70 - Foot Pursuit\n• 10-71 - Request Superior at Scene\n• 10-73 - Advise Status\n• 10-80 - Vehicle Pursuit\n• 10-83 - Jail Cell Search\n• 10-89 - Jail Break\n• 10-97 - In Route\n• 10-99 - Officer in Distress' 
+        }
+      ]
+    }
+  ];
+
+  const renderContentText = (text) => {
+    return text.split('\n').map((line, i) => {
+      if (line.trim().startsWith('•')) {
+        return <li key={i} className="ml-4 list-disc text-slate-300 py-1">{line.replace('•', '').trim()}</li>;
+      }
+      if (line.trim() === '') return <br key={i} />;
+      return <p key={i} className="text-slate-300 leading-relaxed mb-3">{line}</p>;
+    });
+  };
+
+  if (selectedDoc) {
+    const Icon = selectedDoc.icon;
+    return (
+      <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300 max-w-4xl mx-auto">
+        <button 
+          onClick={() => setSelectedDoc(null)}
+          className="flex items-center text-slate-400 hover:text-white transition-colors group mb-4"
+        >
+          <ArrowLeft className="h-5 w-5 mr-2 group-hover:-translate-x-1 transition-transform" />
+          Back to Directory
+        </button>
+
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-2xl">
+          <div className="bg-slate-800/50 border-b border-slate-800 p-8 flex items-center space-x-6">
+            <div className="p-4 bg-blue-600/20 rounded-xl">
+              <Icon className="h-10 w-10 text-blue-400" />
+            </div>
+            <div>
+              <div className="flex items-center space-x-3 mb-2">
+                <span className="px-2 py-1 bg-slate-800 rounded text-xs text-slate-400 font-medium uppercase tracking-wider">{selectedDoc.category}</span>
+                <span className="text-xs text-slate-500">Updated: {selectedDoc.updated}</span>
+              </div>
+              <h2 className="text-3xl font-bold text-white">{selectedDoc.title}</h2>
+              {selectedDoc.author && <p className="text-sm text-slate-400 mt-2">Written by: {selectedDoc.author}</p>}
+            </div>
+          </div>
+
+          <div className="p-8 space-y-10">
+            {selectedDoc.sections.map((section, idx) => (
+              <div key={idx} className="space-y-4">
+                <h3 className="text-xl font-bold text-white border-b border-slate-800 pb-2">{section.title}</h3>
+                <div className="text-base text-slate-300">
+                  {renderContentText(section.content)}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
+      <div className="border-b border-slate-800 pb-5">
+        <h2 className="text-3xl font-bold text-white mb-2 flex items-center">
+          <BookOpen className="mr-3 h-8 w-8 text-blue-500" />
+          SOPs & Resources
+        </h2>
+        <p className="text-slate-400">Official directives, manuals, and protocols for LSPD operations. Select a document to view.</p>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {policies.map((doc, i) => {
+          const Icon = doc.icon;
+          return (
+            <button 
+              key={i} 
+              onClick={() => setSelectedDoc(doc)}
+              className="flex items-center justify-between p-5 bg-slate-900 border border-slate-800 rounded-xl hover:border-blue-500/50 transition-all group text-left w-full hover:shadow-[0_0_15px_rgba(37,99,235,0.1)]"
+            >
+              <div className="flex items-center space-x-4">
+                <div className="p-3 bg-slate-800 rounded-lg group-hover:bg-blue-600/20 group-hover:text-blue-400 transition-colors">
+                  <Icon className="h-6 w-6 text-slate-400 group-hover:text-blue-400" />
+                </div>
+                <div>
+                  <h4 className="text-white font-bold text-lg group-hover:text-blue-400 transition-colors">{doc.title}</h4>
+                  <div className="flex items-center space-x-3 text-sm text-slate-500 mt-1">
+                    <span className="px-2 py-0.5 bg-slate-800 rounded text-xs">{doc.category}</span>
+                    <span>{doc.sections.length} Sections</span>
+                  </div>
+                </div>
+              </div>
+              <div className="text-slate-500 group-hover:text-blue-400 bg-slate-800 group-hover:bg-blue-600/20 p-2 rounded-lg transition-colors">
+                <ChevronRight className="h-5 w-5" />
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+const RecruitmentView = () => {
+  return (
+    <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
+      <div className="border-b border-slate-800 pb-5">
+        <h2 className="text-3xl font-bold text-white mb-2 flex items-center">
+          <Briefcase className="mr-3 h-8 w-8 text-blue-500" />
+          Recruitment Center
+        </h2>
+        <p className="text-slate-400">Begin your journey. The LSPD is currently seeking dedicated individuals.</p>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        {/* Applications Column */}
+        <div className="space-y-6">
+          {/* Officer Status Card */}
+          <div className="bg-gradient-to-br from-green-900/20 to-slate-900 border border-green-500/30 rounded-2xl p-8 relative overflow-hidden">
+            <div className="absolute -right-10 -top-10 w-40 h-40 bg-green-500/10 rounded-full blur-3xl pointer-events-none" />
+            <div className="inline-block px-3 py-1 bg-green-500/20 text-green-400 border border-green-500/30 rounded-full text-sm font-bold tracking-wider uppercase mb-6">
+              Status: Open
+            </div>
+            <h3 className="text-3xl font-bold text-white mb-4">Sworn Officer</h3>
+            <p className="text-slate-300 mb-8 leading-relaxed text-sm sm:text-base">
+              The BlueCorp Los Santos Police Department is currently accepting applications for the position of Police Officer I. If you have what it takes to protect this city and uphold the law, submit your application today.
+            </p>
+            <a 
+              href="https://docs.google.com/forms/d/e/1FAIpQLSdA9IK4P7lWb6as88XkiNMVmYwoTQLov5cd0C8YJylDGIQ2mA/viewform?usp=sharing"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full sm:w-auto inline-flex bg-green-600 hover:bg-green-500 text-white px-6 py-3 rounded-xl font-bold transition-all shadow-[0_0_15px_rgba(22,163,74,0.3)] hover:shadow-[0_0_25px_rgba(22,163,74,0.5)] items-center justify-center"
+            >
+              Apply for Officer
+              <ChevronRight className="ml-2 h-5 w-5" />
+            </a>
+          </div>
+
+          {/* CSI / Civilian Status Card */}
+          <div className="bg-gradient-to-br from-blue-900/20 to-slate-900 border border-blue-500/30 rounded-2xl p-8 relative overflow-hidden">
+            <div className="absolute -right-10 -top-10 w-40 h-40 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
+            <div className="inline-block px-3 py-1 bg-blue-500/20 text-blue-400 border border-blue-500/30 rounded-full text-sm font-bold tracking-wider uppercase mb-6">
+              Status: Open
+            </div>
+            <h3 className="text-3xl font-bold text-white mb-4">CSI & Civilian</h3>
+            <p className="text-slate-300 mb-8 leading-relaxed text-sm sm:text-base">
+              Not looking to be a sworn officer? We are also actively seeking dedicated individuals for Crime Scene Investigation and other critical civilian support roles within the department.
+            </p>
+            <a 
+              href="https://docs.google.com/forms/d/e/1FAIpQLSeH4Cvdd1aflbQKQX4JfcyUaArMRjp8ozxPCUS8tRMgGDbQqA/viewform?usp=sharing"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full sm:w-auto inline-flex bg-blue-600 hover:bg-blue-500 text-white px-6 py-3 rounded-xl font-bold transition-all shadow-[0_0_15px_rgba(37,99,235,0.3)] hover:shadow-[0_0_25px_rgba(37,99,235,0.5)] items-center justify-center"
+            >
+              Apply for Civilian
+              <ChevronRight className="ml-2 h-5 w-5" />
+            </a>
+          </div>
+        </div>
+
+        {/* Requirements */}
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 h-fit">
+          <h3 className="text-xl font-bold text-white mb-6 border-b border-slate-800 pb-4">Minimum Requirements</h3>
+          <ul className="space-y-4">
+            {[
+              'Must be at least 18 years of age (OOC).',
+              'Must possess a working, high-quality microphone.',
+              'No extensive prior criminal record in the city.',
+              'Must be able to communicate effectively in English.',
+              'Willingness to learn and follow the chain of command.',
+              'Commitment to a minimum of 5 patrol hours per week.'
+            ].map((req, i) => (
+              <li key={i} className="flex items-start">
+                <div className="flex-shrink-0 w-6 h-6 rounded-full bg-blue-500/20 flex items-center justify-center mt-0.5 mr-4 border border-blue-500/30">
+                  <div className="w-2 h-2 rounded-full bg-blue-500" />
+                </div>
+                <span className="text-slate-300">{req}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState('home');
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [showContactModal, setShowContactModal] = useState(false);
+  const [showRulesModal, setShowRulesModal] = useState(false);
+  const [showMapModal, setShowMapModal] = useState(false);
+
+  // --- Cloud Synced State ---
+  const [user, setUser] = useState(null);
+  const [hubData, setHubData] = useState(defaultData);
+
+  // Authenticate user anonymously to allow reading/writing to database
+  useEffect(() => {
+    const initAuth = async () => {
+      try {
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+      } catch (err) {
+        console.error("Auth error:", err);
+      }
+    };
+    initAuth();
+    const unsubscribe = onAuthStateChanged(auth, setUser);
+    return () => unsubscribe();
+  }, []);
+
+  // Listen to cloud database and sync it in real-time
+  useEffect(() => {
+    if (!user) return;
+    const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'hubData', 'main');
+    
+    const unsubscribe = onSnapshot(docRef, (docSnap) => {
+      if (docSnap.exists()) {
+        setHubData(docSnap.data());
+      } else {
+        // If it's the first time running, save defaultData to the database
+        setDoc(docRef, defaultData).catch(err => console.error("Save error:", err));
+      }
+    }, (error) => {
+      console.error("Firestore sync error:", error);
+    });
+    
+    return () => unsubscribe();
+  }, [user]);
+
+  // --- Functions to explicitly push to Cloud ONLY when user saves ---
+  const handleSaveTransmissions = async (newTransmissions) => {
+    const newData = { ...hubData, transmissions: newTransmissions };
+    setHubData(newData); // Update local UI immediately
+    if (user) {
+      await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'hubData', 'main'), newData);
+    }
+  };
+
+  const handleSaveRosterData = async (newRoster) => {
+    const newData = { ...hubData, rosterData: newRoster };
+    setHubData(newData); // Update local UI immediately
+    if (user) {
+      await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'hubData', 'main'), newData);
+    }
+  };
+
+  const handleSaveMapUrl = async (newMapUrl) => {
+    const newData = { ...hubData, mapUrl: newMapUrl };
+    setHubData(newData); // Update local UI immediately
+    if (user) {
+      await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'hubData', 'main'), newData);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-950 font-sans selection:bg-blue-500/30">
+      <Header 
+        activeTab={activeTab} 
+        setActiveTab={setActiveTab} 
+        isMobileMenuOpen={isMobileMenuOpen}
+        setIsMobileMenuOpen={setIsMobileMenuOpen}
+      />
+      
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-12">
+        {activeTab === 'home' && (
+          <HomeView 
+            setActiveTab={setActiveTab} 
+            transmissions={hubData.transmissions} 
+            saveTransmissions={handleSaveTransmissions} 
+            setShowMapModal={setShowMapModal} 
+          />
+        )}
+        {activeTab === 'roster' && (
+          <RosterView 
+            rosterData={hubData.rosterData} 
+            saveRosterData={handleSaveRosterData} 
+          />
+        )}
+        {activeTab === 'resources' && <ResourcesView />}
+        {activeTab === 'recruitment' && <RecruitmentView />}
+      </main>
+
+      <footer className="border-t border-slate-800 bg-slate-950 mt-12 py-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between text-slate-500 text-sm">
+          <p>© {new Date().getFullYear()} BlueCorp Los Santos Police Department. All rights reserved.</p>
+          <div className="flex space-x-6 mt-4 md:mt-0">
+            <a href="https://discord.gg/tD69uSdMRN" target="_blank" rel="noopener noreferrer" className="hover:text-blue-400 transition-colors cursor-pointer">Discord</a>
+            <button onClick={() => setShowRulesModal(true)} className="hover:text-blue-400 transition-colors cursor-pointer">Server Rules</button>
+            <button onClick={() => setShowContactModal(true)} className="hover:text-blue-400 transition-colors cursor-pointer">Contact Admin</button>
+          </div>
+        </div>
+      </footer>
+
+      {/* Modals */}
+      {showContactModal && <ContactAdminModal onClose={() => setShowContactModal(false)} />}
+      {showRulesModal && <ServerRulesModal onClose={() => setShowRulesModal(false)} />}
+      {showMapModal && (
+        <JurisdictionMapModal 
+          onClose={() => setShowMapModal(false)} 
+          mapUrl={hubData.mapUrl} 
+          saveMapUrl={handleSaveMapUrl} 
+        />
+      )}
+    </div>
+  );
+}
